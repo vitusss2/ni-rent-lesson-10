@@ -11,6 +11,8 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "pdoc>=16.0.0",
     "pytest>=9.0.2",
     "pytest-cov>=7.1.0",
+    "snakeviz>=2.2.2",
 ]

@@ -19,12 +19,27 @@ from src.models import (
 
 
 class Manager:
-    """
-    Manager class responsible for loading data and providing methods
-    to manage apartments, tenants, transfers, bills, and apartment events.
+    """Load rental records and calculate settlements, balances, and taxes.
+
+    The constructor loads the primary JSON records. Call
+    `load_additional_data` to populate apartment events.
+
+    Attributes:
+        parameters: JSON file paths and transfer limits.
+        apartments: Apartments indexed by their record keys.
+        tenants: Tenants indexed by their record keys, which transfers reference.
+        transfers: Transfers loaded from the configured JSON file.
+        bills: Bills used to calculate apartment costs.
+        tenants_blacklist: Entries used to check tenant names against the blacklist.
+        apartment_events: Event records, initially empty.
     """
 
     def __init__(self, parameters: Parameters):
+        """Initialize the manager from the supplied data paths and limits.
+
+        Args:
+            parameters: Configuration for the input files and transfer limits.
+        """
         self.parameters = parameters
 
         self.apartments = {}
@@ -55,7 +70,18 @@ class Manager:
     def generate_apartment_events_report(
         self, apartment_key: str, only_unsolved: bool = True
     ) -> List[ApartmentEvent]:
-        """Generate a report of apartment events for a given apartment key."""
+        """Return loaded event records for one apartment.
+
+        Args:
+            apartment_key: Key of the apartment to report on.
+            only_unsolved: Whether to include only unresolved events.
+
+        Returns:
+            Matching events in their loaded order.
+
+        Raises:
+            ValueError: If the apartment key is unknown.
+        """
         if apartment_key not in self.apartments:
             raise ValueError("Apartment key does not exist")
         return [
@@ -79,7 +105,19 @@ class Manager:
     def get_apartment_costs(
         self, apartment_key: str, year: int = None, month: int = None
     ) -> float | None:
-        """Calculate the total costs for a given apartment, optionally filtered by year/month."""
+        """Sum billed costs for an apartment.
+
+        Args:
+            apartment_key: Key of the apartment whose costs to sum.
+            year: Settlement year to include. Defaults to all years.
+            month: Settlement month (1–12) to include. Defaults to all months.
+
+        Returns:
+            Total cost in PLN, or `None` if the apartment key is unknown.
+
+        Raises:
+            ValueError: If the month is outside 1–12.
+        """
         if month is not None and (month < 1 or month > 12):
             raise ValueError("Month must be between 1 and 12")
         if apartment_key not in self.apartments:
@@ -97,7 +135,19 @@ class Manager:
     def get_settlement(
         self, apartment_key: str, year: int, month: int
     ) -> ApartmentSettlement | None:
-        """Get the apartment settlement for a given apartment key, year, and month."""
+        """Create a monthly settlement for one apartment.
+
+        Args:
+            apartment_key: Key of the apartment to settle.
+            year: Settlement year.
+            month: Settlement month (1–12).
+
+        Returns:
+            Settlement with the total costs in PLN, or `None` for an unknown key.
+
+        Raises:
+            ValueError: If the month is outside 1–12.
+        """
         if month < 1 or month > 12:
             raise ValueError("Month must be between 1 and 12")
         if apartment_key not in self.apartments:
@@ -117,7 +167,18 @@ class Manager:
     def create_tenants_settlements(
         self, apartment_settlement: ApartmentSettlement
     ) -> List[TenantSettlement] | None:
-        """Create tenant settlements based on the apartment settlement."""
+        """Split an apartment settlement equally among its tenants.
+
+        Args:
+            apartment_settlement: Monthly apartment settlement with the amount due.
+
+        Returns:
+            One settlement per tenant, an empty list for an apartment with no
+            tenants, or `None` if the apartment key is unknown.
+
+        Raises:
+            ValueError: If the settlement month is outside 1–12.
+        """
         if apartment_settlement.month < 1 or apartment_settlement.month > 12:
             raise ValueError("Month must be between 1 and 12")
         if apartment_settlement.apartment not in self.apartments:
@@ -169,7 +230,16 @@ class Manager:
         return output
 
     def calculate_tax(self, year: int, month: int, tax_rate: float) -> float:
-        """Calculate the tax amount based on the total income from transfers."""
+        """Calculate tax on transfers for a settlement month.
+
+        Args:
+            year: Settlement year.
+            month: Settlement month.
+            tax_rate: Tax rate as a fraction, for example 0.085 for 8.5%.
+
+        Returns:
+            Tax in PLN rounded to the nearest whole złoty.
+        """
         total_income = sum(
             transfer.amount_pln
             for transfer in self.transfers
@@ -193,7 +263,26 @@ class Manager:
         return total_deposits - total_due
 
     def get_annual_balance(self, year: int) -> float:
-        """Calculate the annual balance for a given year based on transfers and bills."""
+        """Subtract billed costs from transfer income for a settlement year.
+
+        Args:
+            year: Settlement year to include.
+
+        Returns:
+            Balance in PLN. A negative value means bills exceeded transfers.
+            Returns zero when the year has no bills or transfers.
+
+        Examples:
+            Run from the project root to use the included JSON files:
+
+            ```python
+            from src.manager import Manager
+            from src.models import Parameters
+
+            manager = Manager(Parameters())
+            balance_pln = manager.get_annual_balance(year=2025)
+            ```
+        """
         total_income = sum(
             transfer.amount_pln
             for transfer in self.transfers

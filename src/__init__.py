@@ -44,6 +44,6 @@ Highlights
 
 Authors
 ------
-Łukasz Kułacz - initial implementation, testing, documentation
-
+- Łukasz Kułacz — initial implementation, testing, documentation.
+- [vitusss2](https://github.com/vitusss2) — lesson 10 fixes and API documentation.
 """
